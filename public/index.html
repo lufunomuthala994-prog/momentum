@@ -13,21 +13,24 @@
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
-  --bg:#111111;--bg-alt:#151515;--surface:#1A1A1A;--surface-hover:#1F1F1F;
+  --bg:#111111;--bg-alt:#151515;--surface:#1A1A1A;--surface-hover:#1F1F1F;--surface-2:#202020;--surface-3:#252525;
   --border:rgba(255,255,255,0.05);--border-hover:rgba(255,255,255,0.1);--border-active:rgba(255,255,255,0.16);
   --text:#E8E4DE;--text-sec:#908880;--text-mut:#4E4944;
-  --accent:#C9A96E;--accent-bg:rgba(201,169,110,0.07);--accent-border:rgba(201,169,110,0.22);--accent-glow:rgba(201,169,110,0.18);
+  --accent:#C9A96E;--accent-hover:#D4B87A;--accent-bg:rgba(201,169,110,0.07);--accent-border:rgba(201,169,110,0.22);--accent-glow:rgba(201,169,110,0.18);
   --green:#79C97E;--green-bg:rgba(121,201,126,0.07);--green-border:rgba(121,201,126,0.18);
   --red:#D46464;
+  --shadow-sm:0 1px 3px rgba(0,0,0,.3);--shadow-md:0 4px 16px rgba(0,0,0,.4);--shadow-lg:0 8px 32px rgba(0,0,0,.5);
+  --radius-sm:6px;--radius-md:10px;--radius-lg:14px;
   --mono:'JetBrains Mono','SF Mono','Fira Code',monospace;
   --serif:'Playfair Display','Cormorant Garamond',Georgia,serif;
 }
 html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:var(--mono)}
 input,textarea,button{font-family:var(--mono);outline:none}
 ::selection{background:rgba(201,169,110,0.2)}
-::-webkit-scrollbar{width:5px}
+::-webkit-scrollbar{width:6px}
 ::-webkit-scrollbar-track{background:transparent}
-::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.06);border-radius:4px}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.08);border-radius:4px}
+::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,0.14)}
 
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
 @keyframes slideUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
@@ -36,6 +39,9 @@ input,textarea,button{font-family:var(--mono);outline:none}
 @keyframes checkPop{0%{transform:scale(.8)}40%{transform:scale(1.15)}70%{transform:scale(.95)}100%{transform:scale(1)}}
 @keyframes gentleGlow{0%,100%{box-shadow:0 0 0 rgba(201,169,110,0)}50%{box-shadow:0 0 20px rgba(201,169,110,.2)}}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+@keyframes shimmer{0%{background-position:-200% 0}100%{background-position:200% 0}}
+@keyframes scaleIn{from{opacity:0;transform:scale(.95)}to{opacity:1;transform:scale(1)}}
+@keyframes borderGlow{0%,100%{border-color:rgba(201,169,110,0.15)}50%{border-color:rgba(201,169,110,0.4)}}
 
 /* Layout */
 #app{display:flex;height:100%;overflow:hidden;
@@ -57,6 +63,17 @@ input,textarea,button{font-family:var(--mono);outline:none}
   .main-content{padding-left:20px !important;padding-right:20px !important}
   .voice-btn-wrap{right:16px !important;bottom:20px !important}
 }
+
+/* Project row styling */
+.proj-row{transition:all .2s cubic-bezier(.4,0,.2,1)}
+.proj-row:hover{background:rgba(255,255,255,0.025) !important}
+.sidebar .brand-section{position:relative;overflow:hidden}
+.sidebar .brand-section::after{content:'';position:absolute;bottom:0;left:24px;right:24px;height:1px;background:linear-gradient(90deg,transparent,rgba(201,169,110,0.15),transparent)}
+
+/* Task row enhancements */
+.task-row{backdrop-filter:blur(4px)}
+.task-row:hover{transform:translateX(2px);box-shadow:0 2px 12px rgba(0,0,0,.2)}
+.task-row .task-actions button:hover{color:var(--accent) !important}
 
 /* Task row hover */
 .task-row:hover .task-actions{opacity:1 !important}
@@ -166,6 +183,27 @@ const parseTasks=t=>t.split(/\n/)
 
 const HAS_VOICE=!!(window.SpeechRecognition||window.webkitSpeechRecognition);
 
+const GROCERY_CATEGORY_RULES=[
+  {cat:'Meat & Poultry',keys:['chicken','beef','steak','pork','lamb','turkey','mince','bacon','sausage']},
+  {cat:'Seafood',keys:['fish','salmon','tuna','prawn','shrimp','hake','sardine']},
+  {cat:'Produce',keys:['apple','banana','tomato','onion','potato','spinach','lettuce','carrot','pepper','fruit','veg','vegetable']},
+  {cat:'Dairy & Eggs',keys:['milk','cheese','yogurt','yoghurt','butter','cream','egg','eggs']},
+  {cat:'Bakery & Grains',keys:['bread','roll','bun','flour','rice','pasta','noodle','oats','cereal','wrap']},
+  {cat:'Pantry',keys:['oil','salt','sugar','spice','sauce','beans','lentils','vinegar','stock','soup','coffee','tea']},
+  {cat:'Frozen',keys:['frozen','ice cream','pizza']},
+  {cat:'Cleaning & Household',keys:['soap','detergent','bleach','toilet paper','tissue','sponge','cleaner','dishwash','washing powder']},
+  {cat:'Personal Care',keys:['shampoo','toothpaste','deodorant','lotion','sanitary','razor']},
+  {cat:'Beverages',keys:['water','juice','soda','cola','drink']}
+];
+
+function getGroceryCategory(text=''){
+  const t=text.toLowerCase();
+  for(const r of GROCERY_CATEGORY_RULES){
+    if(r.keys.some(k=>t.includes(k))) return r.cat;
+  }
+  return 'Other';
+}
+
 // AI-powered task parsing via API
 const aiParseTasks=async(text,mode='voice')=>{
   try{
@@ -203,6 +241,8 @@ const Icon = (props) => {
     case 'menu': return svg([h('line',{key:0,x1:3,y1:6,x2:21,y2:6}),h('line',{key:1,x1:3,y1:12,x2:21,y2:12}),h('line',{key:2,x1:3,y1:18,x2:21,y2:18})]);
     case 'logout': return svg([h('path',{key:0,d:'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'}),h('polyline',{key:1,points:'16 17 21 12 16 7'}),h('line',{key:2,x1:21,y1:12,x2:9,y2:12})]);
     case 'star': return svg(h('polygon',{points:'12 2 15.09 10.26 24 10.35 17.77 16.01 20.16 24.02 12 18.35 3.84 24.02 6.23 16.01 0 10.35 8.91 10.26'}));
+    case 'list': return svg([h('line',{key:0,x1:8,y1:6,x2:21,y2:6}),h('line',{key:1,x1:8,y1:12,x2:21,y2:12}),h('line',{key:2,x1:8,y1:18,x2:21,y2:18}),h('line',{key:3,x1:3,y1:6,x2:3.01,y2:6}),h('line',{key:4,x1:3,y1:12,x2:3.01,y2:12}),h('line',{key:5,x1:3,y1:18,x2:3.01,y2:18})]);
+    case 'cart': return svg([h('circle',{key:0,cx:9,cy:21,r:1}),h('circle',{key:1,cx:20,cy:21,r:1}),h('path',{key:2,d:'M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6'})]);
     case 'google': {
       const gs={width:size,height:size,display:'inline-block',verticalAlign:'middle',...rest.style};
       return h('svg',{width:size,height:size,viewBox:'0 0 24 24',style:gs,fill:'none'},
@@ -262,84 +302,43 @@ function CelebrationOverlay({projectName,onDismiss}){
       background:p.kind===0?'var(--accent)':p.kind===1?'var(--green)':'var(--text)',
       animation:'float '+p.dur+'s '+p.delay+'s ease-out forwards'}})),
     h('div',{style:{textAlign:'center',animation:'slideUp .5s ease'}},
-      h('div',{style:{fontFamily:'var(--serif)',fontSize:28,fontWeight:500,color:'var(--text)',marginBottom:14,letterSpacing:'-.01em'}},'Project Complete'),
+      h('div',{style:{fontFamily:'var(--serif)',fontSize:32,fontWeight:600,color:'var(--text)',marginBottom:14,letterSpacing:'-.02em',textShadow:'0 2px 20px rgba(201,169,110,0.3)'}},'Project Complete'),
       h('div',{style:{fontFamily:'var(--mono)',fontSize:13,color:'var(--text-sec)',letterSpacing:'.02em'}},projectName)
     )
   );
 }
 
-// ═══ DESCRIBE MODAL ═══
-function DescribeModal({onClose,onSubmit}){
-  const [text,setText]=useState('');
-  const [preview,setPreview]=useState([]);
-  const [loading,setLoading]=useState(false);
-  const [parsed,setParsed]=useState(false);
-  const ref=useRef(null);
-  const debounceRef=useRef(null);
-  useEffect(()=>{ref.current?.focus()},[]);
-
-  const generateTasks=()=>{
-    if(!text.trim()||loading)return;
-    setLoading(true);setParsed(false);
-    aiParseTasks(text,'describe').then(tasks=>{
-      setPreview(tasks);setLoading(false);setParsed(true);
-    }).catch(()=>{
-      // Fallback to local parsing
-      setPreview(parseTasks(text));setLoading(false);setParsed(true);
-    });
-  };
-
+// ═══ LIST TYPE PICKER ═══
+function ListTypePicker({onSelect,onClose}){
+  const options=[
+    {type:'todo',label:'To Do List',icon:'list',desc:'Track tasks and check them off'},
+    {type:'grocery',label:'Grocery List',icon:'cart',desc:'Keep track of items to buy'}
+  ];
   return h('div',{onClick:onClose,style:{position:'fixed',inset:0,zIndex:900,
     background:'rgba(0,0,0,.55)',backdropFilter:'blur(10px)',display:'flex',alignItems:'center',justifyContent:'center',
     animation:'fadeIn .2s ease',padding:16}},
-    h('div',{onClick:e=>e.stopPropagation(),style:{width:'100%',maxWidth:540,maxHeight:'82vh',overflow:'auto',
-      background:'var(--surface)',borderRadius:14,border:'1px solid var(--border)',padding:'28px 28px',animation:'slideUp .3s ease'}},
-      h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:20}},
-        h('h2',{style:{fontFamily:'var(--serif)',fontSize:22,fontWeight:500,color:'var(--text)'}},'Describe Your Project'),
+    h('div',{onClick:e=>e.stopPropagation(),style:{width:'100%',maxWidth:380,
+      background:'var(--surface)',borderRadius:16,border:'1px solid var(--border-hover)',padding:'32px 28px',
+      boxShadow:'0 24px 64px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,0.03) inset',animation:'slideUp .3s ease'}},
+      h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:24}},
+        h('h2',{style:{fontFamily:'var(--serif)',fontSize:22,fontWeight:500,color:'var(--text)'}},'New Project'),
         h('button',{onClick:onClose,style:{background:'none',border:'none',color:'var(--text-mut)',cursor:'pointer',padding:4,display:'flex'}},Icon({name:'x',size:18}))
       ),
-      h('p',{style:{fontFamily:'var(--mono)',fontSize:12,color:'var(--text-sec)',lineHeight:1.7,marginBottom:14}},
-        'Describe what you want to do — a paragraph, a rough outline, or even just an idea. I will generate your task list.'),
-      h('textarea',{ref:ref,value:text,onChange:e=>{setText(e.target.value);setParsed(false);setPreview([])},
-        placeholder:'Try something like:\n\n"I want to bake sourdough bread from scratch"\n\n"Build a landing page with a hero section, pricing table, testimonials, and contact form"\n\n"Plan my sister\'s birthday party for next Saturday"',
-        style:{width:'100%',minHeight:150,padding:14,background:'var(--bg-alt)',border:'1px solid var(--border)',
-          borderRadius:10,color:'var(--text)',fontFamily:'var(--mono)',fontSize:13,lineHeight:1.7,resize:'vertical',outline:'none',
-          transition:'border-color .2s'},
-        onFocus:e=>e.target.style.borderColor='var(--accent-border)',
-        onBlur:e=>e.target.style.borderColor='var(--border)'}),
-      // Generate button
-      !parsed?h('button',{onClick:generateTasks,disabled:!text.trim()||loading,
-        className:text.trim()&&!loading?'accent-btn':'',
-        style:{width:'100%',marginTop:14,padding:'12px 0',
-          background:text.trim()&&!loading?'var(--accent)':'var(--surface-hover)',
-          color:text.trim()&&!loading?'var(--bg)':'var(--text-mut)',
-          border:'none',borderRadius:10,fontFamily:'var(--mono)',fontSize:13,fontWeight:600,
-          cursor:text.trim()&&!loading?'pointer':'default',transition:'all .2s ease',letterSpacing:'.02em'}},
-        loading?'Generating tasks...':'Generate Tasks'):null,
-      // Preview
-      parsed&&preview.length>0?h('div',{style:{marginTop:16,animation:'fadeIn .3s ease'}},
-        h('div',{style:{fontFamily:'var(--mono)',fontSize:10,color:'var(--text-mut)',textTransform:'uppercase',letterSpacing:'.12em',marginBottom:8}},
-          preview.length+' task'+(preview.length!==1?'s':'')+' generated'),
-        h('div',{style:{background:'var(--bg-alt)',borderRadius:8,padding:'8px 12px',border:'1px solid var(--border)',maxHeight:180,overflow:'auto'}},
-          preview.map((t,i)=>h('div',{key:i,style:{fontFamily:'var(--mono)',fontSize:12,color:'var(--text-sec)',padding:'5px 0',display:'flex',alignItems:'flex-start',gap:8}},
-            h('span',{style:{color:'var(--text-mut)',fontSize:10,minWidth:18,paddingTop:2}},String(i+1).padStart(2,'0')),
-            h('span',null,t)
-          ))
-        ),
-        h('div',{style:{display:'flex',gap:8,marginTop:14}},
-          h('button',{onClick:()=>{onSubmit(preview);onClose()},className:'accent-btn',
-            style:{flex:1,padding:'12px 0',background:'var(--accent)',color:'var(--bg)',
-              border:'none',borderRadius:10,fontFamily:'var(--mono)',fontSize:13,fontWeight:600,
-              cursor:'pointer',transition:'all .2s ease',letterSpacing:'.02em'}},
-            'Add '+preview.length+' Task'+(preview.length!==1?'s':'')),
-          h('button',{onClick:()=>{setParsed(false);setPreview([])},
-            style:{padding:'12px 16px',background:'transparent',color:'var(--text-sec)',
-              border:'1px solid var(--border)',borderRadius:10,fontFamily:'var(--mono)',fontSize:12,
-              cursor:'pointer',transition:'all .15s'}},
-            'Regenerate')
-        )
-      ):null,
-      parsed&&preview.length===0?h('div',{style:{marginTop:14,fontSize:12,color:'var(--text-mut)',textAlign:'center'}},'No tasks could be generated. Try rephrasing.'):null
+      h('div',{style:{display:'flex',flexDirection:'column',gap:10}},
+        options.map(o=>h('button',{key:o.type,onClick:()=>{onSelect(o.type);onClose()},
+          style:{width:'100%',padding:'18px 20px',background:'var(--bg-alt)',border:'1px solid var(--border)',borderRadius:12,
+            cursor:'pointer',display:'flex',alignItems:'center',gap:16,transition:'all .2s ease',textAlign:'left'},
+          onMouseEnter:e=>{e.currentTarget.style.borderColor='var(--accent-border)';e.currentTarget.style.background='var(--accent-bg)'},
+          onMouseLeave:e=>{e.currentTarget.style.borderColor='var(--border)';e.currentTarget.style.background='var(--bg-alt)'}},
+          h('div',{style:{width:44,height:44,borderRadius:12,background:'var(--accent-bg)',border:'1px solid var(--accent-border)',
+            display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}},
+            Icon({name:o.icon,size:20,color:'var(--accent)'})),
+          h('div',null,
+            h('div',{style:{fontFamily:'var(--mono)',fontSize:14,fontWeight:500,color:'var(--text)',marginBottom:3}},o.label),
+            h('div',{style:{fontFamily:'var(--mono)',fontSize:11,color:'var(--text-mut)'}},o.desc)
+          )
+        ))
+      )
     )
   );
 }
@@ -407,7 +406,12 @@ function LoginScreen(){
     backgroundImage:'radial-gradient(circle at 20% 50%, rgba(201,169,110,0.08) 0%, transparent 50%), linear-gradient(rgba(255,255,255,.014) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.014) 1px,transparent 1px)',backgroundSize:'100% 100%, 52px 52px, 52px 52px'}},
     h('div',{style:{textAlign:'center',animation:'slideUp .5s ease',padding:32,maxWidth:360,width:'100%'}},
       h('div',{style:{fontFamily:'var(--serif)',fontSize:36,fontWeight:600,color:'var(--text)',letterSpacing:'-.02em',marginBottom:6}},'momentum'),
-      h('div',{style:{fontFamily:'var(--mono)',fontSize:10,color:'var(--text-mut)',letterSpacing:'.16em',textTransform:'uppercase',marginBottom:48}},'task manager'),
+      h('div',{style:{fontFamily:'var(--mono)',fontSize:10,color:'var(--text-mut)',letterSpacing:'.16em',textTransform:'uppercase',marginBottom:32}},'task manager'),
+      h('div',{style:{display:'flex',alignItems:'center',gap:16,marginBottom:32}},
+        h('div',{style:{flex:1,height:1,background:'linear-gradient(90deg,transparent,var(--border-hover),transparent)'}}),
+        h('div',{style:{width:6,height:6,borderRadius:'50%',border:'1px solid var(--accent-border)',background:'var(--accent-bg)'}}),
+        h('div',{style:{flex:1,height:1,background:'linear-gradient(90deg,transparent,var(--border-hover),transparent)'}})
+      ),
       h('button',{onClick:signIn,disabled:loading,
         style:{width:'100%',padding:'14px 24px',background:'var(--accent)',border:'none',borderRadius:12,
           color:'var(--bg)',fontFamily:'var(--mono)',fontSize:13,fontWeight:500,cursor:loading?'wait':'pointer',
@@ -426,7 +430,7 @@ function App({user}){
   const [projects,setProjects]=useState([]);
   const [activeId,setActiveId]=useState(null);
   const [dataLoaded,setDataLoaded]=useState(false);
-  const [showModal,setShowModal]=useState(false);
+  const [showListPicker,setShowListPicker]=useState(false);
   const [newTask,setNewTask]=useState('');
   const [dragIdx,setDragIdx]=useState(null);
   const [overIdx,setOverIdx]=useState(null);
@@ -436,8 +440,7 @@ function App({user}){
   const [celebrating,setCelebrating]=useState(false);
   const [editTitle,setEditTitle]=useState(false);
   const [titleDraft,setTitleDraft]=useState('');
-  const [creatingProj,setCreatingProj]=useState(false);
-  const [newProjName,setNewProjName]=useState('');
+  // creatingProj removed - using list picker now
   const [justDone,setJustDone]=useState(null);
   const [sidebarOpen,setSidebarOpen]=useState(false);
   const [projDragIdx,setProjDragIdx]=useState(null);
@@ -454,7 +457,7 @@ function App({user}){
 
   const moodTimer=useRef(null);
   const recRef=useRef(null);
-  const newProjInput=useRef(null);
+  // newProjInput removed - using list picker now
   const saveTimer=useRef(null);
 
   // Load data from Firestore or localStorage
@@ -515,6 +518,13 @@ function App({user}){
   const tasks=project?.tasks||[];
   const doneCount=tasks.filter(t=>t.done).length;
   const progress=tasks.length>0?doneCount/tasks.length:0;
+  const groceryCategoryCounts=project?.type==='grocery'
+    ? tasks.reduce((acc,t)=>{
+        const c=t.category||getGroceryCategory(t.text||'');
+        acc[c]=(acc[c]||0)+1;
+        return acc;
+      },{})
+    : null;
 
   const setMoodTemp=useCallback((m,ms=2200)=>{
     setMood(m);clearTimeout(moodTimer.current);
@@ -527,13 +537,20 @@ function App({user}){
 
   const addTask=useCallback(text=>{
     if(!text.trim()||!activeId)return;
-    updateTasks(activeId,prev=>[...prev,{id:uid(),text:text.trim(),done:false,locked:false}]);
-  },[activeId,updateTasks]);
+    updateTasks(activeId,prev=>{
+      const isGrocery=projects.find(p=>p.id===activeId)?.type==='grocery';
+      const clean=text.trim();
+      return [...prev,{id:uid(),text:clean,done:false,locked:false,category:isGrocery?getGroceryCategory(clean):null}];
+    });
+  },[activeId,updateTasks,projects]);
 
   const addTasks=useCallback(texts=>{
     if(!activeId)return;
-    updateTasks(activeId,prev=>[...prev,...texts.map(t=>({id:uid(),text:t,done:false,locked:false}))]);
-  },[activeId,updateTasks]);
+    updateTasks(activeId,prev=>{
+      const isGrocery=projects.find(p=>p.id===activeId)?.type==='grocery';
+      return [...prev,...texts.map(t=>({id:uid(),text:t,done:false,locked:false,category:isGrocery?getGroceryCategory(t):null}))];
+    });
+  },[activeId,updateTasks,projects]);
 
   const toggleTask=useCallback(taskId=>{
     updateTasks(activeId,prev=>{
@@ -558,11 +575,13 @@ function App({user}){
 
   const renameTask=useCallback(taskId=>{
     if(taskDraft.trim()){
-      updateTasks(activeId,prev=>prev.map(t=>t.id===taskId?{...t,text:taskDraft.trim()}:t));
+      const isGrocery=projects.find(p=>p.id===activeId)?.type==='grocery';
+      const clean=taskDraft.trim();
+      updateTasks(activeId,prev=>prev.map(t=>t.id===taskId?{...t,text:clean,category:isGrocery?getGroceryCategory(clean):(t.category||null)}:t));
     }
     setEditingTaskId(null);
     setTaskDraft('');
-  },[activeId,taskDraft,updateTasks]);
+  },[activeId,taskDraft,updateTasks,projects]);
 
   const reorder=useCallback((from,to)=>{
     if(from===to)return;
@@ -574,9 +593,9 @@ function App({user}){
     setProjects(prev=>{const a=[...prev];const[item]=a.splice(from,1);a.splice(to,0,item);return a});
   },[]);
 
-  const addProject=useCallback(name=>{
-    const p={id:uid(),name:name||'Untitled',tasks:[],stars:0};
-    setProjects(prev=>[...prev,p]);setActiveId(p.id);
+  const addProject=useCallback((name,type)=>{
+    const p={id:uid(),name:name||'Untitled',tasks:[],stars:0,type:type||'todo'};
+    setProjects(prev=>[...prev,p]);setActiveId(p.id);setSidebarOpen(false);
   },[]);
 
   const deleteProject=useCallback(pid=>{
@@ -659,7 +678,7 @@ function App({user}){
     touchActive.current=false;setTouchDragIdx(null);setOverIdx(null);
   };
 
-  useEffect(()=>{if(creatingProj)newProjInput.current?.focus()},[creatingProj]);
+  // (old creatingProj focus effect removed)
 
   // Select project + close sidebar on mobile
   const selectProject=pid=>{setActiveId(pid);setSidebarOpen(false)};
@@ -677,13 +696,22 @@ function App({user}){
     // Sidebar
     h('div',{className:'sidebar'+(sidebarOpen?' open':'')},
       // Brand
-      h('div',{style:{padding:'28px 24px 20px',borderBottom:'1px solid var(--border)'}},
-        h('div',{style:{fontFamily:'var(--serif)',fontSize:20,fontWeight:600,color:'var(--text)',letterSpacing:'-.015em'}},'momentum'),
+      h('div',{className:'brand-section',style:{padding:'28px 24px 20px',borderBottom:'1px solid var(--border)'}},
+        h('div',{style:{fontFamily:'var(--serif)',fontSize:20,fontWeight:600,color:'var(--text)',letterSpacing:'-.015em',textShadow:'0 0 30px rgba(201,169,110,0.15)'}},'momentum'),
         h('div',{style:{fontFamily:'var(--mono)',fontSize:9,color:'var(--text-mut)',letterSpacing:'.16em',textTransform:'uppercase',marginTop:5}},'task manager')
       ),
       // Projects
-      h('div',{style:{flex:1,overflow:'auto',padding:'12px 0'}},
-        h('div',{style:{padding:'6px 24px 12px',fontFamily:'var(--mono)',fontSize:9,color:'var(--text-mut)',letterSpacing:'.16em',textTransform:'uppercase'}},'Projects'),
+      h('div',{style:{flex:1,overflow:'auto',padding:'12px 0',display:'flex',flexDirection:'column'}},
+        // Add Project button (top)
+        h('div',{style:{padding:'4px 16px 10px'}},
+          h('button',{onClick:()=>setShowListPicker(true),className:'accent-btn',
+            style:{width:'100%',padding:'12px 16px',background:'var(--accent)',border:'none',borderRadius:10,
+              color:'var(--bg)',fontFamily:'var(--mono)',fontSize:12,fontWeight:600,cursor:'pointer',
+              display:'flex',alignItems:'center',justifyContent:'center',gap:8,transition:'all .2s ease',letterSpacing:'.02em'}},
+            Icon({name:'plus',size:15,color:'var(--bg)'}),h('span',null,'Add Project'))
+        ),
+        h('div',{style:{padding:'6px 24px 8px',fontFamily:'var(--mono)',fontSize:9,color:'var(--text-mut)',letterSpacing:'.16em',textTransform:'uppercase'}},'Projects'),
+        h('div',{style:{flex:1}},
         projects.map((p,idx)=>{
           const active=p.id===activeId;
           const d=p.tasks.filter(t=>t.done).length,tot=p.tasks.length;
@@ -705,6 +733,7 @@ function App({user}){
             // Top row: grip + name + delete
             h('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between',gap:6}},
               h('div',{style:{cursor:'grab',color:'var(--text-mut)',display:'flex',opacity:.2,flexShrink:0}},Icon({name:'grip',size:12})),
+              h('div',{style:{color:active?'var(--accent)':'var(--text-mut)',display:'flex',opacity:.6,flexShrink:0}},Icon({name:p.type==='grocery'?'cart':'list',size:13})),
               h('span',{style:{fontSize:13,color:active?'var(--text)':'var(--text-sec)',fontWeight:active?500:400,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',flex:1}},p.name),
               h('button',{className:'proj-del',onClick:e=>{e.stopPropagation();deleteProject(p.id)},
                 style:{background:'none',border:'none',padding:2,color:'var(--text-mut)',cursor:'pointer',display:'flex',opacity:0,transition:'opacity .15s'}},
@@ -728,20 +757,16 @@ function App({user}){
             ):null
           );
         }),
-        creatingProj?h('div',{style:{padding:'8px 24px'}},
-          h('input',{ref:newProjInput,value:newProjName,onChange:e=>setNewProjName(e.target.value),
-            onKeyDown:e=>{
-              if(e.key==='Enter'&&newProjName.trim()){addProject(newProjName.trim());setCreatingProj(false);setNewProjName('');setSidebarOpen(false)}
-              if(e.key==='Escape'){setCreatingProj(false);setNewProjName('')}
-            },
-            onBlur:()=>{if(newProjName.trim()){addProject(newProjName.trim())}; setCreatingProj(false);setNewProjName('');setSidebarOpen(false)},
-            placeholder:'Project name...',
-            style:{width:'100%',padding:'9px 12px',background:'var(--surface)',border:'1px solid var(--accent-border)',borderRadius:7,color:'var(--text)',fontSize:12,outline:'none',fontFamily:'var(--mono)'}})
-        ):h('div',{onClick:()=>setCreatingProj(true),
-          style:{padding:'11px 24px',cursor:'pointer',display:'flex',alignItems:'center',gap:8,color:'var(--text-mut)',fontSize:12,transition:'all .2s',borderRadius:8},
-          onMouseEnter:e=>{e.currentTarget.style.color='var(--accent)';e.currentTarget.style.backgroundColor='rgba(201,169,110,0.08)'},
-          onMouseLeave:e=>{e.currentTarget.style.color='var(--text-mut)';e.currentTarget.style.backgroundColor='transparent'}},
-          Icon({name:'plus',size:14}),h('span',null,'New project')
+        ),
+        // Add Project button (bottom)
+        h('div',{style:{padding:'10px 16px 4px'}},
+          h('button',{onClick:()=>setShowListPicker(true),
+            style:{width:'100%',padding:'10px 16px',background:'transparent',border:'1px dashed var(--border-hover)',borderRadius:10,
+              color:'var(--text-mut)',fontFamily:'var(--mono)',fontSize:11,cursor:'pointer',
+              display:'flex',alignItems:'center',justifyContent:'center',gap:8,transition:'all .2s ease'},
+            onMouseEnter:e=>{e.currentTarget.style.borderColor='var(--accent-border)';e.currentTarget.style.color='var(--accent)'},
+            onMouseLeave:e=>{e.currentTarget.style.borderColor='var(--border-hover)';e.currentTarget.style.color='var(--text-mut)'}},
+            Icon({name:'plus',size:13}),h('span',null,'Add Project'))
         )
       ),
       // Assistant
@@ -767,7 +792,7 @@ function App({user}){
     h('div',{className:'main'},
       project?[
         // Header
-        h('div',{key:'header',className:'main-header',style:{padding:'32px 48px 24px',borderBottom:'1px solid var(--border)',position:'relative'}},
+        h('div',{key:'header',className:'main-header',style:{padding:'32px 48px 24px',borderBottom:'1px solid var(--border)',position:'relative',background:'linear-gradient(180deg,rgba(201,169,110,0.02) 0%,transparent 100%)'}},
           // Hamburger (mobile)
           h('button',{className:'hamburger',onClick:()=>setSidebarOpen(true),
             style:{display:'none',position:'absolute',left:16,top:36,background:'none',border:'none',color:'var(--text-sec)',cursor:'pointer',padding:4}},
@@ -789,8 +814,8 @@ function App({user}){
           tasks.length>0?h('div',{style:{marginTop:16,display:'flex',alignItems:'center',gap:14}},
             // Project mood face
             h(ProjectMood,{progress:progress,size:32}),
-            h('div',{style:{flex:1,height:3,background:'var(--surface)',borderRadius:2,overflow:'hidden'}},
-              h('div',{style:{height:'100%',borderRadius:2,background:progress===1?'var(--green)':'var(--accent)',width:(progress*100)+'%',
+            h('div',{style:{flex:1,height:4,background:'rgba(255,255,255,0.03)',borderRadius:3,overflow:'hidden',border:'1px solid rgba(255,255,255,0.04)'}},
+              h('div',{style:{height:'100%',borderRadius:3,background:progress===1?'var(--green)':'var(--accent)',width:(progress*100)+'%',
                 transition:'width .5s cubic-bezier(.34,1.56,.64,1),background .3s ease',boxShadow:progress>0?'0 0 12px '+(progress===1?'var(--green-border)':'var(--accent-glow)'):'none'}})),
             h('span',{style:{fontFamily:'var(--mono)',fontSize:10,color:progress===1?'var(--green)':'var(--text-mut)',fontVariantNumeric:'tabular-nums',minWidth:42,textAlign:'right',transition:'color .3s'}},doneCount+'/'+tasks.length)
           ):null
@@ -798,14 +823,21 @@ function App({user}){
 
         // Task list
         h('div',{key:'tasks',className:'main-content',style:{flex:1,overflow:'auto',padding:'24px 48px 120px'}},
+          project.type==='grocery'&&tasks.length>0?
+            h('div',{style:{display:'flex',gap:8,flexWrap:'wrap',marginBottom:12}},
+              Object.entries(groceryCategoryCounts||{}).map(([cat,count])=>
+                h('div',{key:cat,style:{padding:'5px 9px',borderRadius:999,border:'1px solid var(--accent-border)',background:'var(--accent-bg)',fontSize:10,color:'var(--accent)',letterSpacing:'.02em'}},`${cat} (${count})`)
+              )
+            )
+          :null,
           tasks.length===0?
             // Empty state
             h('div',{style:{display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',padding:'70px 0',gap:14}},
-              h('div',{style:{width:52,height:52,borderRadius:14,background:'var(--accent-bg)',border:'1px solid var(--accent-border)',display:'flex',alignItems:'center',justifyContent:'center',marginBottom:6}},
-                Icon({name:'file',size:22,color:'var(--accent)',sw:1.5})),
-              h('div',{style:{fontSize:14,color:'var(--text-sec)'}},'No tasks yet'),
-              h('div',{style:{fontSize:12,color:'var(--text-mut)',textAlign:'center',lineHeight:1.7}},'Add tasks below or describe your project to auto-generate a checklist'),
-              h('button',{onClick:()=>setShowModal(true),className:'accent-btn',style:{marginTop:10,padding:'11px 22px',background:'var(--accent)',color:'var(--bg)',border:'none',borderRadius:9,fontFamily:'var(--mono)',fontSize:12,fontWeight:600,cursor:'pointer',letterSpacing:'.02em',transition:'all .2s ease'}},'Describe Project')
+              h('div',{style:{width:56,height:56,borderRadius:16,background:'var(--accent-bg)',border:'1px solid var(--accent-border)',display:'flex',alignItems:'center',justifyContent:'center',marginBottom:8,animation:'borderGlow 3s ease infinite',boxShadow:'0 4px 20px rgba(201,169,110,0.08)'}},
+                Icon({name:project.type==='grocery'?'cart':'list',size:22,color:'var(--accent)',sw:1.5})),
+              h('div',{style:{fontSize:14,color:'var(--text-sec)'}},'Your list is empty'),
+              h('div',{style:{fontSize:12,color:'var(--text-mut)',textAlign:'center',lineHeight:1.7}},
+                project.type==='grocery'?'Start adding items to your grocery list below':'Start adding tasks to your list below')
             ):
             // Task rows
             h('div',{ref:taskListRef,style:{display:'flex',flexDirection:'column',gap:5}},
@@ -827,9 +859,9 @@ function App({user}){
                   h('div',{style:{cursor:'grab',color:'var(--text-mut)',display:'flex',opacity:.3,touchAction:'none',flexShrink:0}},Icon({name:'grip',size:14})),
                   // Checkbox
                   h('div',{onClick:()=>!locked&&toggleTask(task.id),style:{width:21,height:21,borderRadius:6,
-                    border:task.done?'none':'1.5px solid '+(locked?'var(--text-mut)':'var(--text-sec)'),
+                    border:task.done?'none':'1.5px solid '+(locked?'var(--text-mut)':'var(--border-active)'),
                     background:task.done?'var(--green)':'transparent',display:'flex',alignItems:'center',justifyContent:'center',
-                    cursor:locked?'not-allowed':'pointer',transition:'all .2s ease',flexShrink:0}},
+                    cursor:locked?'not-allowed':'pointer',transition:'all .2s ease',flexShrink:0,boxShadow:task.done?'0 0 8px var(--green-border)':'none'}},
                     task.done?Icon({name:'check',size:12,sw:3,color:'var(--bg)'}):null),
                   // Text (edit mode)
                   editingTaskId===task.id?h('input',{autoFocus:true,value:taskDraft,onChange:e=>setTaskDraft(e.target.value),
@@ -841,6 +873,7 @@ function App({user}){
                   h('span',{onDoubleClick:()=>{setEditingTaskId(task.id);setTaskDraft(task.text)},
                     style:{flex:1,fontSize:13,lineHeight:1.55,color:task.done?'var(--text-mut)':'var(--text)',
                     textDecoration:task.done?'line-through':'none',fontWeight:400,transition:'color .2s',minWidth:0,wordBreak:'break-word',cursor:'text',userSelect:'none'}},task.text),
+                  project.type==='grocery'?h('span',{style:{fontSize:10,color:'var(--accent)',background:'var(--accent-bg)',border:'1px solid var(--accent-border)',padding:'3px 7px',borderRadius:999,whiteSpace:'nowrap',flexShrink:0}},task.category||getGroceryCategory(task.text||'')):null,
                   // Actions
                   h('div',{className:'task-actions',style:{display:'flex',alignItems:'center',gap:0,opacity:0,transition:'opacity .15s',flexShrink:0}},
                     idx>0?h('button',{onClick:e=>{e.stopPropagation();toggleLock(task.id)},
@@ -858,22 +891,14 @@ function App({user}){
             ),
 
           // New task input
-          tasks.length>0?h('div',{style:{marginTop:12}},
+          h('div',{style:{marginTop:12}},
             h('input',{value:newTask,onChange:e=>setNewTask(e.target.value),
               onKeyDown:e=>{if(e.key==='Enter'&&newTask.trim()){addTask(newTask);setNewTask('')}},
-              placeholder:'Add a task...',
-              style:{width:'100%',padding:'13px 14px',background:'var(--surface)',border:'1px solid var(--border)',borderLeft:'3px solid transparent',borderRadius:10,
+              placeholder:project.type==='grocery'?'Add an item...':'Add a task...',
+              style:{width:'100%',padding:'13px 14px',background:'var(--bg-alt)',border:'1px solid var(--border)',borderLeft:'3px solid transparent',borderRadius:10,
                 color:'var(--text)',fontSize:13,outline:'none',fontFamily:'var(--mono)',transition:'all .2s'},
               onFocus:e=>{e.target.style.borderColor='var(--accent-border)';e.target.style.borderLeftColor='var(--accent)'},
-              onBlur:e=>{e.target.style.borderColor='var(--border)';e.target.style.borderLeftColor='transparent'}})):null,
-
-          // Describe button
-          tasks.length>0?h('div',{style:{marginTop:10}},
-            h('button',{onClick:()=>setShowModal(true),
-              style:{padding:'10px 16px',background:'transparent',border:'1px solid var(--border)',borderRadius:9,
-                color:'var(--text-sec)',fontFamily:'var(--mono)',fontSize:12,cursor:'pointer',display:'flex',alignItems:'center',gap:8,transition:'all .15s'}},
-              Icon({name:'file',size:14}),h('span',null,'Describe project'))
-          ):null
+              onBlur:e=>{e.target.style.borderColor='var(--border)';e.target.style.borderLeftColor='transparent'}}))
         ),
 
         // Voice button
@@ -883,7 +908,7 @@ function App({user}){
             background:isRec?'var(--accent)':'var(--surface)',border:'1px solid '+(isRec?'var(--accent)':'var(--border)'),
             color:isRec?'var(--bg)':'var(--text-sec)',cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center',
             transition:'all .2s ease',animation:isRec?'gentleGlow 2s ease infinite':'none',
-            boxShadow:isRec?'0 0 24px var(--accent-glow)':'0 2px 12px rgba(0,0,0,.3)'}},
+            boxShadow:isRec?'0 0 24px var(--accent-glow),0 0 48px rgba(201,169,110,0.1)':'0 2px 16px rgba(0,0,0,.4),0 0 0 1px var(--border)'}},
             Icon({name:isRec?'mic-off':'mic',size:18}))
         ):null
 
@@ -895,18 +920,21 @@ function App({user}){
             style:{display:'none',position:'absolute',left:16,top:20,background:'none',border:'none',color:'var(--text-sec)',cursor:'pointer',padding:4}},
             Icon({name:'menu',size:22})),
           h('div',{style:{fontFamily:'var(--serif)',fontSize:28,fontWeight:500,color:'var(--text)',textAlign:'center',letterSpacing:'-.01em',animation:'slideUp .5s ease'}},"Alright! Let's get some stuff done!!"),
-          h('div',{style:{fontSize:13,color:'var(--text-mut)',textAlign:'center',lineHeight:1.7,maxWidth:300}},'Create your first project to start tracking tasks'),
-          h('button',{onClick:()=>{setCreatingProj(true);setSidebarOpen(true)},className:'accent-btn',
+          h('div',{style:{fontSize:13,color:'var(--text-mut)',textAlign:'center',lineHeight:1.7,maxWidth:300}},'Create your first list to start tracking things'),
+          h('button',{onClick:()=>setShowListPicker(true),className:'accent-btn',
             style:{padding:'12px 24px',background:'var(--accent)',border:'none',borderRadius:9,
               color:'var(--bg)',fontFamily:'var(--mono)',fontSize:13,fontWeight:600,cursor:'pointer',display:'flex',alignItems:'center',gap:8,
               transition:'all .2s ease',letterSpacing:'.02em'}},
-            Icon({name:'plus',size:15,color:'var(--bg)'}),h('span',null,'New project'))
+            Icon({name:'plus',size:15,color:'var(--bg)'}),h('span',null,'Add Project'))
         )
       ]
     ),
 
     // Modals
-    showModal?h(DescribeModal,{onClose:()=>setShowModal(false),onSubmit:texts=>addTasks(texts)}):null,
+    showListPicker?h(ListTypePicker,{onClose:()=>setShowListPicker(false),onSelect:type=>{
+      const name=type==='grocery'?'Grocery List':'To Do List';
+      addProject(name,type);
+    }}):null,
     celebrating&&project?h(CelebrationOverlay,{projectName:project.name,onDismiss:()=>setCelebrating(false)}):null
   );
 }
