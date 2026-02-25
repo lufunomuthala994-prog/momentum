@@ -204,6 +204,21 @@ function getGroceryCategory(text=''){
   return 'Other';
 }
 
+function getGroceryEmoji(text='',category=''){
+  const t=text.toLowerCase();
+  if(category==='Meat & Poultry') return '🍗';
+  if(category==='Seafood') return '🐟';
+  if(category==='Produce') return t.includes('banana')?'🍌':t.includes('apple')?'🍎':'🥬';
+  if(category==='Dairy & Eggs') return '🥛';
+  if(category==='Bakery & Grains') return '🍞';
+  if(category==='Pantry') return '🥫';
+  if(category==='Frozen') return '🧊';
+  if(category==='Cleaning & Household') return '🧼';
+  if(category==='Personal Care') return '🧴';
+  if(category==='Beverages') return '🥤';
+  return '🛒';
+}
+
 // AI-powered task parsing via API
 const aiParseTasks=async(text,mode='voice')=>{
   try{
@@ -311,7 +326,7 @@ function CelebrationOverlay({projectName,onDismiss}){
 // ═══ LIST TYPE PICKER ═══
 function ListTypePicker({onSelect,onClose}){
   const options=[
-    {type:'todo',label:'To Do List',icon:'list',desc:'Track tasks and check them off'},
+    {type:'todo',label:'To Do',icon:'list',desc:'Track tasks and check them off'},
     {type:'grocery',label:'Grocery List',icon:'cart',desc:'Keep track of items to buy'}
   ];
   return h('div',{onClick:onClose,style:{position:'fixed',inset:0,zIndex:900,
@@ -540,7 +555,9 @@ function App({user}){
     updateTasks(activeId,prev=>{
       const isGrocery=projects.find(p=>p.id===activeId)?.type==='grocery';
       const clean=text.trim();
-      return [...prev,{id:uid(),text:clean,done:false,locked:false,category:isGrocery?getGroceryCategory(clean):null}];
+      const category=isGrocery?getGroceryCategory(clean):null;
+      const emoji=isGrocery?getGroceryEmoji(clean,category):null;
+      return [...prev,{id:uid(),text:clean,done:false,locked:false,category,emoji}];
     });
   },[activeId,updateTasks,projects]);
 
@@ -548,7 +565,11 @@ function App({user}){
     if(!activeId)return;
     updateTasks(activeId,prev=>{
       const isGrocery=projects.find(p=>p.id===activeId)?.type==='grocery';
-      return [...prev,...texts.map(t=>({id:uid(),text:t,done:false,locked:false,category:isGrocery?getGroceryCategory(t):null}))];
+      return [...prev,...texts.map(t=>{
+        const category=isGrocery?getGroceryCategory(t):null;
+        const emoji=isGrocery?getGroceryEmoji(t,category):null;
+        return {id:uid(),text:t,done:false,locked:false,category,emoji};
+      })];
     });
   },[activeId,updateTasks,projects]);
 
@@ -577,7 +598,12 @@ function App({user}){
     if(taskDraft.trim()){
       const isGrocery=projects.find(p=>p.id===activeId)?.type==='grocery';
       const clean=taskDraft.trim();
-      updateTasks(activeId,prev=>prev.map(t=>t.id===taskId?{...t,text:clean,category:isGrocery?getGroceryCategory(clean):(t.category||null)}:t));
+      updateTasks(activeId,prev=>prev.map(t=>{
+        if(t.id!==taskId) return t;
+        const category=isGrocery?getGroceryCategory(clean):(t.category||null);
+        const emoji=isGrocery?getGroceryEmoji(clean,category):(t.emoji||null);
+        return {...t,text:clean,category,emoji};
+      }));
     }
     setEditingTaskId(null);
     setTaskDraft('');
@@ -702,13 +728,13 @@ function App({user}){
       ),
       // Projects
       h('div',{style:{flex:1,overflow:'auto',padding:'12px 0',display:'flex',flexDirection:'column'}},
-        // Add Project button (top)
+        // Add New button (top)
         h('div',{style:{padding:'4px 16px 10px'}},
           h('button',{onClick:()=>setShowListPicker(true),className:'accent-btn',
             style:{width:'100%',padding:'12px 16px',background:'var(--accent)',border:'none',borderRadius:10,
               color:'var(--bg)',fontFamily:'var(--mono)',fontSize:12,fontWeight:600,cursor:'pointer',
               display:'flex',alignItems:'center',justifyContent:'center',gap:8,transition:'all .2s ease',letterSpacing:'.02em'}},
-            Icon({name:'plus',size:15,color:'var(--bg)'}),h('span',null,'Add Project'))
+            Icon({name:'plus',size:15,color:'var(--bg)'}),h('span',null,'Add New'))
         ),
         h('div',{style:{padding:'6px 24px 8px',fontFamily:'var(--mono)',fontSize:9,color:'var(--text-mut)',letterSpacing:'.16em',textTransform:'uppercase'}},'Projects'),
         h('div',{style:{flex:1}},
@@ -758,7 +784,7 @@ function App({user}){
           );
         }),
         ),
-        // Add Project button (bottom)
+        // Add New button (bottom)
         h('div',{style:{padding:'10px 16px 4px'}},
           h('button',{onClick:()=>setShowListPicker(true),
             style:{width:'100%',padding:'10px 16px',background:'transparent',border:'1px dashed var(--border-hover)',borderRadius:10,
@@ -766,7 +792,7 @@ function App({user}){
               display:'flex',alignItems:'center',justifyContent:'center',gap:8,transition:'all .2s ease'},
             onMouseEnter:e=>{e.currentTarget.style.borderColor='var(--accent-border)';e.currentTarget.style.color='var(--accent)'},
             onMouseLeave:e=>{e.currentTarget.style.borderColor='var(--border-hover)';e.currentTarget.style.color='var(--text-mut)'}},
-            Icon({name:'plus',size:13}),h('span',null,'Add Project'))
+            Icon({name:'plus',size:13}),h('span',null,'Add New'))
         )
       ),
       // Assistant
@@ -847,7 +873,13 @@ function App({user}){
                 const tDragging=touchDragIdx===idx;
                 const isOver=overIdx===idx&&(dragIdx!==null||touchDragIdx!==null)&&(dragIdx!==idx&&touchDragIdx!==idx);
                 const popped=justDone===task.id;
-                return h('div',{key:task.id,className:'task-row'+(dragging?' dragging':'')+(isOver?' drag-over':'')+(tDragging?' touch-dragging':''),
+                const category=task.category||getGroceryCategory(task.text||'');
+                const prevCategory=idx>0?(tasks[idx-1].category||getGroceryCategory(tasks[idx-1].text||'')):null;
+                const showHeading=project.type==='grocery'&&(idx===0||category!==prevCategory);
+                const groceryEmoji=task.emoji||getGroceryEmoji(task.text||'',category);
+                return h(React.Fragment,{key:task.id},
+                  showHeading?h('div',{style:{marginTop:idx===0?0:8,marginBottom:4,padding:'0 4px',fontSize:11,color:'var(--accent)',letterSpacing:'.05em',textTransform:'uppercase'}},`${getGroceryEmoji('',category)} ${category}`):null,
+                  h('div',{className:'task-row'+(dragging?' dragging':'')+(isOver?' drag-over':'')+(tDragging?' touch-dragging':''),
                   draggable:true,onDragStart:onDS(idx),onDragOver:onDO(idx),onDrop:onDR(idx),onDragEnd:onDE,
                   onTouchStart:onTouchStart(idx),onTouchMove:onTouchMove(idx),onTouchEnd:onTouchEnd(idx),
                   style:{display:'flex',alignItems:'center',gap:10,padding:'13px 14px',borderRadius:10,
@@ -872,8 +904,9 @@ function App({user}){
                   // Text (display mode)
                   h('span',{onDoubleClick:()=>{setEditingTaskId(task.id);setTaskDraft(task.text)},
                     style:{flex:1,fontSize:13,lineHeight:1.55,color:task.done?'var(--text-mut)':'var(--text)',
-                    textDecoration:task.done?'line-through':'none',fontWeight:400,transition:'color .2s',minWidth:0,wordBreak:'break-word',cursor:'text',userSelect:'none'}},task.text),
-                  project.type==='grocery'?h('span',{style:{fontSize:10,color:'var(--accent)',background:'var(--accent-bg)',border:'1px solid var(--accent-border)',padding:'3px 7px',borderRadius:999,whiteSpace:'nowrap',flexShrink:0}},task.category||getGroceryCategory(task.text||'')):null,
+                    textDecoration:task.done?'line-through':'none',fontWeight:400,transition:'color .2s',minWidth:0,wordBreak:'break-word',cursor:'text',userSelect:'none'}},
+                    project.type==='grocery'?`${groceryEmoji} ${task.text}`:task.text),
+                  project.type==='grocery'?h('span',{style:{fontSize:10,color:'var(--accent)',background:'var(--accent-bg)',border:'1px solid var(--accent-border)',padding:'3px 7px',borderRadius:999,whiteSpace:'nowrap',flexShrink:0}},category):null,
                   // Actions
                   h('div',{className:'task-actions',style:{display:'flex',alignItems:'center',gap:0,opacity:0,transition:'opacity .15s',flexShrink:0}},
                     idx>0?h('button',{onClick:e=>{e.stopPropagation();toggleLock(task.id)},
@@ -886,9 +919,8 @@ function App({user}){
                   // Lock badge
                   locked?h('div',{className:'lock-badge',style:{position:'absolute',right:14,display:'flex',alignItems:'center',gap:5,color:'var(--text-mut)',fontSize:10,transition:'opacity .15s'}},
                     Icon({name:'lock',size:10}),h('span',null,'blocked')):null
-                );
-              })
-            ),
+                ));
+              })            ),
 
           // New task input
           h('div',{style:{marginTop:12}},
@@ -925,14 +957,14 @@ function App({user}){
             style:{padding:'12px 24px',background:'var(--accent)',border:'none',borderRadius:9,
               color:'var(--bg)',fontFamily:'var(--mono)',fontSize:13,fontWeight:600,cursor:'pointer',display:'flex',alignItems:'center',gap:8,
               transition:'all .2s ease',letterSpacing:'.02em'}},
-            Icon({name:'plus',size:15,color:'var(--bg)'}),h('span',null,'Add Project'))
+            Icon({name:'plus',size:15,color:'var(--bg)'}),h('span',null,'Add New'))
         )
       ]
     ),
 
     // Modals
     showListPicker?h(ListTypePicker,{onClose:()=>setShowListPicker(false),onSelect:type=>{
-      const name=type==='grocery'?'Grocery List':'To Do List';
+      const name=type==='grocery'?'Grocery List':'To Do';
       addProject(name,type);
     }}):null,
     celebrating&&project?h(CelebrationOverlay,{projectName:project.name,onDismiss:()=>setCelebrating(false)}):null
